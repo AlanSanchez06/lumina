@@ -182,6 +182,20 @@
           <span class="paint-opt-label" data-i18n="paint.color">Color</span>
           <input type="color" id="paint-color" value="#111111" />
         </label>
+        <label class="paint-opt paint-opt-brush-type" data-i18n-title="paint.brushType" title="Brush">
+          <span class="paint-opt-label" data-i18n="paint.brushType">Brush</span>
+          <select id="paint-brush-type" aria-label="Brush type">
+            <option value="round" data-i18n="paint.brushRound">Round</option>
+            <option value="airbrush" data-i18n="paint.brushAirbrush">Airbrush</option>
+            <option value="marker" data-i18n="paint.brushMarker">Marker</option>
+            <option value="graphite" data-i18n="paint.brushGraphite">Graphite</option>
+            <option value="gradient" data-i18n="paint.brushGradient">Gradient</option>
+          </select>
+        </label>
+        <label class="paint-opt paint-opt-secondary-color" data-i18n-title="paint.secondaryColor" title="Second color">
+          <span class="paint-opt-label" data-i18n="paint.secondaryColor">Second color</span>
+          <input type="color" id="paint-secondary-color" value="#e94560" />
+        </label>
         <div class="paint-opt paint-opt-size" data-i18n-title="paint.size" title="Size">
           <label for="paint-size" class="paint-opt-label" data-i18n="paint.size"
             >Size</label
@@ -279,6 +293,10 @@
         <label class="paint-opt paint-opt-contiguous" data-i18n-title="paint.contiguous" title="Contiguous">
           <input type="checkbox" id="paint-contiguous" checked />
           <span data-i18n="paint.contiguous">Contiguous</span>
+        </label>
+        <label class="paint-opt paint-opt-pressure" data-i18n-title="paint.pressure" title="Pen pressure">
+          <input type="checkbox" id="paint-pressure" checked />
+          <span data-i18n="paint.pressure">Pressure</span>
         </label>
         <span class="paint-opt paint-opt-hint" data-i18n="paint.eyedropperHint"
           >Click to sample — returns to previous tool</span

@@ -1,9 +1,12 @@
 /** Paint options bar — brush/eraser/bucket/eyedropper controls. */
 import {
   setPaintColor,
+  setPaintSecondaryColor,
   setPaintSize,
   setPaintOpacity,
   setPaintHardness,
+  setPaintBrushType,
+  setPaintPressure,
   setPaintTolerance,
   setPaintContiguous,
   resetPaintSettings,
@@ -106,6 +109,40 @@ export function initPaintOptions(): void {
     color.addEventListener("input", function () {
       setPaintColor(color.value);
       clearSprite();
+    });
+  }
+
+  const secondaryColor =
+    el.querySelector<HTMLInputElement>("#paint-secondary-color");
+  if (secondaryColor) {
+    secondaryColor.addEventListener("input", function () {
+      setPaintSecondaryColor(secondaryColor.value);
+      clearSprite();
+    });
+  }
+
+  const brushType = el.querySelector<HTMLSelectElement>("#paint-brush-type");
+  if (brushType) {
+    brushType.addEventListener("change", function () {
+      const selected = brushType.value;
+      if (
+        selected === "round" ||
+        selected === "airbrush" ||
+        selected === "marker" ||
+        selected === "graphite" ||
+        selected === "gradient"
+      ) {
+        setPaintBrushType(selected);
+      }
+      clearSprite();
+      syncOptionsBar(state.activeTool);
+    });
+  }
+
+  const pressure = el.querySelector<HTMLInputElement>("#paint-pressure");
+  if (pressure) {
+    pressure.addEventListener("change", function () {
+      setPaintPressure(pressure.checked);
     });
   }
 

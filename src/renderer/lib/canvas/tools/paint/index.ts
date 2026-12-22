@@ -4,7 +4,13 @@ import * as i18n from "../../../i18n";
 import { canvas } from "../../index";
 import { tools } from "../../../ui/tools";
 import { setSliderFill } from "../../../ui/slider";
-import { setPaintColor, stageToImg, paintSettings } from "./shared";
+import {
+  setPaintColor,
+  stageToImg,
+  paintSettings,
+} from "./shared";
+import { normalizePaintPressure } from "./pressure";
+import type { StrokePoint } from "./strokes";
 import { setCloneStampSource, handleCloneStampStroke, cloneStampSourceSet } from "./clone-stamp";
 import { isPaintTool } from "./guard";
 import { sampleComposite } from "./sampler";
@@ -58,9 +64,11 @@ function bindStage(): void {
       if (stage.content) stage.content.style.cursor = "none";
     });
 
-    stage.on("mousedown touchstart", function (e) {
+    stage.on("pointerdown", function (e) {
       if (!isPaintTool()) return;
-      if (e.evt.button !== 0) return;
+      if (!(e.evt instanceof PointerEvent)) return;
+      const pointer = e.evt;
+      if (!pointer.isPrimary || pointer.button !== 0) return;
       // Never paint when grabbing box handles.
       if (hitTransformer(e.target)) return;
       const page = state.getActivePage();
@@ -68,9 +76,17 @@ function bindStage(): void {
       const pos = stage.getPointerPosition();
       if (!pos) return;
       e.cancelBubble = true;
+      if (pointer.target instanceof Element) {
+        pointer.target.setPointerCapture(pointer.pointerId);
+      }
 
-      const img = stageToImg(pos.x, pos.y);
+      const img: StrokePoint = stageToImg(pos.x, pos.y);
       const tool = state.activeTool;
+      img.pressure = normalizePaintPressure(
+        pointer.pointerType,
+        pointer.pressure,
+        paintSettings().pressure,
+      );
 
       if (tool === "clone-stamp" && e.evt.altKey) {
         setCloneStampSource(img, page);
@@ -119,7 +135,7 @@ function bindStage(): void {
       }
 
       // Brush / eraser — start a stroke
-      handleStroke(page, img, tool as "brush" | "eraser");
+      handleStroke(page, img, tool as "brush" | "eraser", pointer.pointerId);
     });
   };
   bindWhenReady();
@@ -240,6 +256,12 @@ export function syncOptionsBar(tool: string): void {
   };
 
   setVis(".paint-opt-color", tool === "brush" || tool === "bucket");
+  setVis(".paint-opt-brush-type", tool === "brush");
+  setVis(
+    ".paint-opt-secondary-color",
+    tool === "brush" && s.brushType === "gradient",
+  );
+  setVis(".paint-opt-pressure", tool === "brush" || tool === "eraser");
   setVis(".paint-opt-size", tool === "brush" || tool === "clone-stamp" || tool === "eraser");
   setVis(
     ".paint-opt-opacity",
@@ -298,6 +320,13 @@ export function syncOptionsBar(tool: string): void {
   }
   const contiguous = el.querySelector<HTMLInputElement>("#paint-contiguous");
   if (contiguous) contiguous.checked = s.contiguous;
+  const secondaryColor =
+    el.querySelector<HTMLInputElement>("#paint-secondary-color");
+  if (secondaryColor) secondaryColor.value = s.secondaryColor;
+  const brushType = el.querySelector<HTMLSelectElement>("#paint-brush-type");
+  if (brushType) brushType.value = s.brushType;
+  const pressure = el.querySelector<HTMLInputElement>("#paint-pressure");
+  if (pressure) pressure.checked = s.pressure;
 }
 
 export { clearCleanupCanvas };

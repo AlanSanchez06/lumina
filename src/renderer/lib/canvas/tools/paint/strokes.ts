@@ -1,6 +1,10 @@
 /** Stroke engine — brush/eraser stamps + bucket BFS flood fill. */
 import type { Page } from "../../../../types";
 import { paintSettings, ensureCleanupCanvas, compositeRegion } from "./shared";
+import {
+  pressureOpacityScale,
+  pressureSizeScale,
+} from "./pressure";
 
 const MAX_SAMPLE_STEP = 0.25; // stamps every 25% of brush diameter
 
@@ -9,10 +13,21 @@ const MAX_SAMPLE_STEP = 0.25; // stamps every 25% of brush diameter
 let _sprite: HTMLCanvasElement | null = null;
 let _spriteKey = "";
 
-/** Build radial-gradient stamp for current size/hardness/opacity. */
-function sprite(): HTMLCanvasElement {
+/** Build a stamp sprite for the current brush style, size, and colors. */
+function sprite(
+  style: "brush" | "eraser",
+): HTMLCanvasElement {
   const s = paintSettings();
-  const key = [s.size, s.hardness, s.opacity, s.color, "brush"].join("|");
+  const brushType = style === "brush" ? s.brushType : "round";
+  const color = s.color;
+  const key = [
+    s.size,
+    s.hardness,
+    s.opacity,
+    color,
+    brushType,
+    style,
+  ].join("|");
   if (_sprite && _spriteKey === key) return _sprite;
 
   const size = s.size;
@@ -24,12 +39,20 @@ function sprite(): HTMLCanvasElement {
   const cy = c.height / 2;
   const radius = size / 2;
 
-  // Hardness 100 = hard circle; 0 = fully soft edge (Photoshop).
-  // NOTE: inner === radius makes the gradient degenerate (r0==r1 → canvas
-  // renders it fully transparent), so hard circles skip the gradient and
-  // fill a solid arc instead.
-  const hard = s.hardness / 100;
-  const alpha = s.opacity;
+  const hard =
+    brushType === "airbrush"
+      ? 0
+      : brushType === "marker"
+        ? Math.max(85, s.hardness) / 100
+        : brushType === "graphite"
+          ? Math.max(75, s.hardness) / 100
+          : s.hardness / 100;
+  const alpha =
+    brushType === "airbrush"
+      ? s.opacity * 0.2
+      : brushType === "marker"
+        ? s.opacity * 0.55
+        : s.opacity;
   if (hard >= 1) {
     ctx.fillStyle = "rgba(0,0,0,1)";
     ctx.beginPath();
@@ -45,61 +68,38 @@ function sprite(): HTMLCanvasElement {
     ctx.fillRect(0, 0, c.width, c.height);
   }
 
-  // Tint with the paint color — eraser reuses the shape with a different op.
-  ctx.globalCompositeOperation = "source-in";
-  ctx.fillStyle = s.color;
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.globalCompositeOperation = "source-over";
-  if (alpha !== 1) {
-    // Apply opacity into the sprite alpha so overlapping stamps accumulate
-    // naturally instead of multiplying.
-    ctx.globalCompositeOperation = "destination-in";
-    ctx.globalAlpha = alpha;
+  if (style === "brush") {
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = s.color;
     ctx.fillRect(0, 0, c.width, c.height);
-    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
   }
 
-  _sprite = c;
-  _spriteKey = key;
-  return c;
-}
-
-function eraserSprite(): HTMLCanvasElement {
-  const s = paintSettings();
-  const key = [s.size, s.hardness, s.opacity, "eraser"].join("|");
-  if (_sprite && _spriteKey === key) return _sprite;
-
-  const size = s.size;
-  const pad = Math.max(1, Math.ceil(size * 0.5));
-  const c = document.createElement("canvas");
-  c.width = c.height = Math.max(2, Math.ceil(size) + pad * 2);
-  const ctx = c.getContext("2d")!;
-  const cx = c.width / 2;
-  const cy = c.height / 2;
-  const radius = size / 2;
-  const hard = s.hardness / 100;
-  if (hard >= 1) {
-    // Degenerate-gradient guard (r0==r1 → transparent) — fill a solid arc.
-    ctx.fillStyle = "rgba(0,0,0,1)";
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    const inner = radius * hard;
-    const g = ctx.createRadialGradient(cx, cy, inner, cx, cy, radius);
-    g.addColorStop(0, "rgba(0,0,0,1)");
-    g.addColorStop(Math.max(0.001, hard), "rgba(0,0,0,1)");
-    g.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, c.width, c.height);
+  if (style === "brush" && brushType === "graphite") {
+    ctx.globalCompositeOperation = "destination-out";
+    let seed = 0x13579bdf;
+    const random = (): number => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+    ctx.lineWidth = Math.max(0.35, size * 0.012);
+    for (let i = 0; i < Math.ceil(size * 1.5); i++) {
+      const angle = random() * Math.PI * 2;
+      const distance = Math.sqrt(random()) * radius;
+      const x = cx + Math.cos(angle) * distance;
+      const y = cy + Math.sin(angle) * distance;
+      const length = 0.5 + random() * Math.max(0.5, size * 0.025);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + length, y + length * 0.45);
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = "source-over";
   }
 
-  // Eraser opacity scales the stamp alpha (destination-out uses it as the
-  // erase amount) — same slider as the brush.
-  if (s.opacity !== 1) {
+  if (alpha !== 1) {
     ctx.globalCompositeOperation = "destination-in";
-    ctx.globalAlpha = s.opacity;
+    ctx.globalAlpha = alpha;
     ctx.fillRect(0, 0, c.width, c.height);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
@@ -120,21 +120,119 @@ function clearSprite(): void {
 export interface StrokePoint {
   x: number;
   y: number;
+  pressure?: number;
+  gradientProgress?: number;
 }
 
-/** Stamp one sprite at image px (x, y). */
+function gradientColorAt(start: string, end: string, progress: number): string {
+  const from = hexToRgb(start);
+  const to = hexToRgb(end);
+  const t = Math.max(0, Math.min(1, progress));
+  return `#${from
+    .map((channel, index) =>
+      Math.round(channel + (to[index] - channel) * t)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+function drawGradientStroke(
+  ctx: CanvasRenderingContext2D,
+  points: StrokePoint[],
+  distanceBeforeStroke: number,
+): void {
+  const settings = paintSettings();
+  const gradientLength = Math.max(120, settings.size * 4);
+  let distance = distanceBeforeStroke;
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  if (points.length === 1) {
+    const point = points[0];
+    const pressure = settings.pressure ? (point.pressure ?? 1) : 1;
+    ctx.fillStyle = settings.color;
+    ctx.globalAlpha =
+      settings.opacity * pressureOpacityScale(pressure);
+    ctx.beginPath();
+    ctx.arc(
+      point.x,
+      point.y,
+      (settings.size * pressureSizeScale(pressure)) / 2,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  for (let i = 1; i < points.length; i++) {
+    const start = points[i - 1];
+    const end = points[i];
+    const segmentLength = Math.hypot(end.x - start.x, end.y - start.y);
+    if (segmentLength === 0) continue;
+
+    const startPressure = settings.pressure ? (start.pressure ?? 1) : 1;
+    const endPressure = settings.pressure ? (end.pressure ?? 1) : 1;
+    const midPressure = (startPressure + endPressure) / 2;
+    const progress = distance / gradientLength;
+    const gradient = ctx.createLinearGradient(
+      start.x,
+      start.y,
+      end.x,
+      end.y,
+    );
+    gradient.addColorStop(
+      0,
+      gradientColorAt(settings.color, settings.secondaryColor, progress),
+    );
+    gradient.addColorStop(
+      1,
+      gradientColorAt(
+        settings.color,
+        settings.secondaryColor,
+        (distance + segmentLength) / gradientLength,
+      ),
+    );
+    ctx.strokeStyle = gradient;
+    ctx.lineWidth = settings.size * pressureSizeScale(midPressure);
+    ctx.globalAlpha =
+      settings.opacity * pressureOpacityScale(midPressure);
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.stroke();
+    distance += segmentLength;
+  }
+  ctx.restore();
+}
+
+/** Stamp one sprite at image px with optional tablet pressure. */
 function stamp(
   page: Page,
   c: HTMLCanvasElement,
   img: HTMLCanvasElement,
   x: number,
   y: number,
+  pressure = 1,
 ): void {
   void page;
   const ctx = c.getContext("2d")!;
-  const cx = img.width / 2;
-  const cy = img.height / 2;
-  ctx.drawImage(img, Math.round(x) - cx, Math.round(y) - cy);
+  const pressureScale = pressureSizeScale(pressure);
+  const width = img.width * pressureScale;
+  const height = img.height * pressureScale;
+  ctx.globalAlpha = pressureOpacityScale(pressure);
+  ctx.drawImage(
+    img,
+    Math.round(x - width / 2),
+    Math.round(y - height / 2),
+    width,
+    height,
+  );
+  ctx.globalAlpha = 1;
 }
 
 /** Stamp a line between a and b (image px) — interpolated. */
@@ -146,6 +244,8 @@ function stampLine(
   ay: number,
   bx: number,
   by: number,
+  startPressure = 1,
+  endPressure = 1,
 ): void {
   const dx = bx - ax;
   const dy = by - ay;
@@ -154,7 +254,8 @@ function stampLine(
   const n = Math.max(1, Math.ceil(dist / step));
   for (let i = 0; i <= n; i++) {
     const t = i / n;
-    stamp(page, c, img, ax + dx * t, ay + dy * t);
+    const pressure = startPressure + (endPressure - startPressure) * t;
+    stamp(page, c, img, ax + dx * t, ay + dy * t, pressure);
   }
 }
 
@@ -163,15 +264,22 @@ export function applyStroke(
   page: Page,
   points: StrokePoint[],
   mode: "brush" | "eraser",
+  gradientDistance = 0,
 ): void {
   const c = ensureCleanupCanvas(page);
   if (!c || points.length === 0) return;
   const ctx = c.getContext("2d")!;
-  const img = mode === "brush" ? sprite() : eraserSprite();
+  const s = paintSettings();
+  if (mode === "brush" && s.brushType === "gradient") {
+    drawGradientStroke(ctx, points, gradientDistance);
+    return;
+  }
+  const img = sprite(mode);
   if (mode === "eraser") ctx.globalCompositeOperation = "destination-out";
   else ctx.globalCompositeOperation = "source-over";
 
-  stamp(page, c, img, points[0].x, points[0].y);
+  const initialPressure = s.pressure ? (points[0].pressure ?? 1) : 1;
+  stamp(page, c, img, points[0].x, points[0].y, initialPressure);
   for (let i = 1; i < points.length; i++) {
     stampLine(
       page,
@@ -181,6 +289,8 @@ export function applyStroke(
       points[i - 1].y,
       points[i].x,
       points[i].y,
+      s.pressure ? (points[i - 1].pressure ?? 1) : 1,
+      s.pressure ? (points[i].pressure ?? 1) : 1,
     );
   }
   ctx.globalCompositeOperation = "source-over";

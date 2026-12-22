@@ -11,9 +11,12 @@ const PAINT_KEY = "lumina-paint-settings";
 
 export interface PaintSettings {
   color: string; // hex
+  secondaryColor: string; // hex, for gradient brushes
   size: number; // px diameter 2-300
   opacity: number; // 0-1
   hardness: number; // 0-100
+  brushType: "round" | "airbrush" | "marker" | "graphite" | "gradient";
+  pressure: boolean;
   tolerance: number; // 0-255 (bucket)
   contiguous: boolean; // bucket
 }
@@ -21,9 +24,12 @@ export interface PaintSettings {
 function defaultSettings(): PaintSettings {
   return {
     color: "#111111",
+    secondaryColor: "#e94560",
     size: 24,
     opacity: 1,
     hardness: 50,
+    brushType: "round",
+    pressure: true,
     tolerance: 32,
     contiguous: true,
   };
@@ -55,6 +61,10 @@ export function setPaintColor(color: string): void {
   _settings.color = color;
   persist();
 }
+export function setPaintSecondaryColor(color: string): void {
+  _settings.secondaryColor = color;
+  persist();
+}
 export function setPaintSize(size: number): void {
   _settings.size = Math.max(2, Math.min(300, Math.round(size)));
   persist();
@@ -65,6 +75,16 @@ export function setPaintOpacity(opacity: number): void {
 }
 export function setPaintHardness(hardness: number): void {
   _settings.hardness = Math.max(0, Math.min(100, Math.round(hardness)));
+  persist();
+}
+export function setPaintBrushType(
+  brushType: PaintSettings["brushType"],
+): void {
+  _settings.brushType = brushType;
+  persist();
+}
+export function setPaintPressure(pressure: boolean): void {
+  _settings.pressure = pressure;
   persist();
 }
 export function setPaintTolerance(tolerance: number): void {

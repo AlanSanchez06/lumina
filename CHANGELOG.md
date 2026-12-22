@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Pressure-sensitive brushes.** Use tablet pressure and choose airbrush, marker, graphite, or gradient styles.
 - **Smart guides.** Snap moving objects to nearby objects and page edges with alignment guides.
 - **Fit box to text.** Fit text layer boxes with one click.
 - **Text format bar.** Access formatting controls when selecting a text object.

@@ -12,6 +12,8 @@ Choose **Pen** (`P`) to create a cleanup raster, then paint with **Brush** (`B`)
 2. Choose **Brush** to add painted coverage or **Eraser** to remove it.
 3. Drag on the page to paint or erase. Hold **Alt** temporarily to sample a color with the eyedropper instead.
 4. Use `[` and `]` to decrease or increase brush size. Adjust the mask's color and opacity using the paint controls.
+5. Choose a round, airbrush, marker, graphite, or gradient brush. Gradient blends the paint color into a configurable second color along the stroke.
+6. Enable pen pressure to vary stroke size and opacity with a supported tablet stylus; mouse strokes keep a consistent width.
 
 The mask panel lets you show or hide masks, adjust opacity, select one to edit, and remove it. See [Masks panel](../sidebar/masks-panel.md) for those controls.
 
